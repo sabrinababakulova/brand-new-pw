@@ -1,22 +1,39 @@
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync, rmSync, lstatSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { dirname, join, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Only explicit public assets are packaged; never copy server configs or reports.
-const root = dirname(fileURLToPath(import.meta.url));
-const output = join(root, '.site');
-const sourceAssets = ['bubblegum.css', 'fonts.css', 'favicon.svg', 'bubblegum-contact.js', 'gum-contact.js', 'gum-layout.js', 'gum-idle.js'];
-const vendorAssets = ['three.module.min.js', 'three.core.min.js', 'space-medium.ttf', 'space-bold.ttf', 'three-LICENSE.txt', 'SpaceGrotesk-OFL.txt'];
-const copies = [
-  ['index.html', 'index.html'],
-  ...sourceAssets.map(name => [name, `_wip/${name}`]),
-  ...vendorAssets.map(name => [`vendor/${name}`, `_wip/${name}`]),
-];
-for (const [source] of copies) {
-  if (!existsSync(join(root, source))) throw new Error(`Missing maintenance asset: ${source}`);
+// Deliberate public allowlist: never walk the source tree or copy configs/reports.
+const sourceAssets = ['bubblegum.css', 'fonts.css', 'favicon.svg', 'scene-loader.js', 'bubblegum-contact.js', 'gum-contact.js', 'gum-layout.js', 'gum-idle.js'];
+const vendorAssets = ['three.module.min.js', 'three.core.min.js', 'space-medium.woff2', 'space-bold.woff2', 'three-LICENSE.txt', 'SpaceGrotesk-OFL.txt'];
+const publicAssets = [...sourceAssets, ...vendorAssets.map(name => `vendor/${name}`)];
+const defaultRoot = dirname(fileURLToPath(import.meta.url));
+
+export function build({ root = defaultRoot, output = join(root, '.site'), log = console.log } = {}) {
+  if (!lstatSync(root).isDirectory()) throw new Error('Source must be a real directory, not a symlink');
+  if (!lstatSync(join(root, 'vendor')).isDirectory()) throw new Error('Vendor must be a real directory, not a symlink');
+  for (const source of ['index.html', ...publicAssets]) {
+    if (!lstatSync(join(root, source)).isFile()) throw new Error(`Not a regular file (symlinks forbidden): ${source}`);
+  }
+  const assets = publicAssets.map(source => ({ name: basename(source), bytes: readFileSync(join(root, source)) })).sort((a, b) => a.name < b.name ? -1 : 1);
+  const hash = createHash('sha256');
+  for (const { name, bytes } of assets) {
+    hash.update(JSON.stringify([name, bytes.length]) + '\n');
+    hash.update(bytes);
+  }
+  const release = hash.digest('hex').slice(0, 16);
+  const prefix = `_wip/${release}`;
+  const html = readFileSync(join(root, 'index.html'), 'utf8');
+  const rewrite = text => text.replaceAll('/_wip/', `/${prefix}/`);
+  rmSync(output, { recursive: true, force: true });
+  mkdirSync(join(output, prefix), { recursive: true });
+  writeFileSync(join(output, 'index.html'), rewrite(html));
+  for (const { name, bytes } of assets) {
+    writeFileSync(join(output, prefix, name), /\.(css|js)$/.test(name) ? rewrite(bytes.toString('utf8')) : bytes);
+  }
+  const publicFileCount = assets.length + 1;
+  log(`Release ${release}: ${publicFileCount} public files in ${output}`);
+  return { release, publicFileCount };
 }
-for (const [source, destination] of copies) {
-  mkdirSync(dirname(join(output, destination)), { recursive: true });
-  copyFileSync(join(root, source), join(output, destination));
-}
-console.log(`Packaged ${copies.length} public files in ${output}`);
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) build();

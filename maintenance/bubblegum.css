@@ -1,4 +1,3 @@
-@import url('/_wip/fonts.css');
 :root{color-scheme:light;--ink:#40254f;--pink:#b82b7b;--muted:#775e83}
 *{box-sizing:border-box}
 ::selection{background:rgba(203,180,236,.6);color:var(--ink);text-shadow:none}

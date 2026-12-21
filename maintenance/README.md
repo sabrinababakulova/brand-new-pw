@@ -29,7 +29,7 @@ but only the current contact-pull design is packaged.
 ## Files
 
 - Editable page source: this directory (`maintenance/`).
-- Public deployment: `/var/www/sabrina-wip/index.html` and `/var/www/sabrina-wip/_wip/`.
+- Public deployment: `/var/www/sabrina-wip/index.html` and versioned assets under `/var/www/sabrina-wip/_wip/<release>/`.
 - Only `/_wip/` serves assets. All other URLs return the WIP document, including old
   routes/assets. The portfolio HTML is not sent to visitors.
 - Local Three.js modules: copied from the existing installed `three/build/` directory.
@@ -39,14 +39,48 @@ but only the current contact-pull design is packaged.
 
 ## Update the placeholder
 
-Copy `bubblegum.css`, `bubblegum-contact.js`, `gum-contact.js`, `gum-layout.js`, `gum-idle.js`, `favicon.svg`, and
-`fonts.css` to `/var/www/sabrina-wip/_wip/`, then deploy `index.html` last.
+Copy the complete tested `maintenance/.site/_wip/<release>/` directory to the matching
+public asset path first, then deploy `index.html` last. Retain previous releases and
+legacy assets for already-open tabs and rollback. The generated release ID is derived
+from public asset contents; every HTML, CSS and JavaScript asset URL is rewritten to
+that release path. HTML-only link/text edits do not invalidate unchanged assets.
+
+The `scene-loader.js` entrypoint waits for observed first contentful paint where
+paint timing is supported, then two animation frames and idle time (with a 500ms
+timeout), before importing the scene. Browsers without paint timing use the two-frame
+fallback. Hidden tabs wait until visible.
 The earlier `style.css`/`scene.js` and `bubblegum.js`/`gum-physics.js` designs are
 preserved but no longer loaded. The current Three.js scene uses gently floating,
 physical-material spheres, a procedural studio environment, and a light pink/purple
 palette. Social icons have accessible names; Telegram opens the channel. The motion
 control is keyboard-focusable but visually hidden until focused; Space also toggles
 motion when the body is focused. No app build or restart is needed.
+
+## Compression and cache policy
+
+`nginx-performance.conf` is an explicit server-context snippet, not a public asset.
+Install it as `/etc/nginx/snippets/sabrina-wip-performance.conf` and replace the old
+`location ^~ /_wip/` block in this domain's HTTPS server with:
+
+```nginx
+include /etc/nginx/snippets/sabrina-wip-performance.conf;
+```
+
+Back up the active config before editing, validate with `nginx -t`, then reload nginx.
+Do not add this snippet globally or to the original app/other domains.
+
+- HTML, deep links, legacy assets and missing files keep `Cache-Control: no-store`.
+- Existing content-versioned assets get one-year immutable caching; missing versioned
+  assets use an uncached named-location fallback rather than caching a 404.
+- JavaScript, CSS, JSON and SVG responses support gzip with `Vary: Accept-Encoding`.
+- Security headers are retained explicitly in the nested cached-asset location.
+- Full-coverage WOFF2 conversions of the original fonts are preloaded from HTML;
+  the original TTF source files and font OFL license are preserved.
+- The bubble geometry, materials, idle motion and interaction solver are unchanged.
+
+For rollback, restore the previous HTML and nginx configuration, validate and reload.
+Keep previous release directories available: immutable URLs must never be repurposed
+for different content or removed while clients may still reference them.
 
 ## Contact interaction and acceptance tests
 
