@@ -5,13 +5,13 @@ import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 
-const assets = ['bubblegum.css', 'fonts.css', 'favicon.svg', 'scene-loader.js', 'bubblegum-contact.js', 'gum-contact.js', 'gum-layout.js', 'gum-idle.js', 'vendor/three.module.min.js', 'vendor/three.core.min.js', 'vendor/space-medium.woff2', 'vendor/space-bold.woff2', 'vendor/three-LICENSE.txt', 'vendor/SpaceGrotesk-OFL.txt'];
+const assets = ['bubblegum.css', 'fonts.css', 'favicon.svg', 'scene-loader.js', 'bubblegum-contact.js', 'gum-contact.js', 'gum-layout.js', 'gum-idle.js', 'wishlist.css', 'wishlist.js', 'wishlist-model.js', 'vendor/three.module.min.js', 'vendor/three.core.min.js', 'vendor/space-medium.woff2', 'vendor/space-bold.woff2', 'vendor/three-LICENSE.txt', 'vendor/SpaceGrotesk-OFL.txt'];
 async function fixture(t) {
   const root = mkdtempSync(join(process.env.TMPDIR || tmpdir(), 'wip-build-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  for (const name of ['index.html', ...assets]) {
+  for (const name of ['index.html', 'wishlist.html', ...assets]) {
     mkdirSync(dirname(join(root, name)), { recursive: true });
-    writeFileSync(join(root, name), name === 'index.html' ? '<link href="/_wip/fonts.css"><script src="/_wip/scene-loader.js"></script>' : `fixture ${name}`);
+    writeFileSync(join(root, name), name.endsWith('.html') ? '<link href="/_wip/fonts.css"><script src="/_wip/scene-loader.js"></script>' : `fixture ${name}`);
   }
   copyFileSync(new URL('./build.mjs', import.meta.url), join(root, 'build.mjs'));
   const module = await import(pathToFileURL(join(root, 'build.mjs')));
@@ -30,7 +30,7 @@ test('rewrites nested HTML CSS JS URLs; packages only current allowlisted assets
   writeFileSync(join(output, '_wip/stale/private.txt'), 'stale');
   const { release } = build({ root, output, log() {} });
   const entries = snapshot(output);
-  assert.deepEqual(entries.map(([name]) => name).sort(), ['index.html', ...assets.map(name => `_wip/${release}/${name.split('/').at(-1)}`)].sort());
+  assert.deepEqual(entries.map(([name]) => name).sort(), ['index.html', 'wishlist.html', ...assets.map(name => `_wip/${release}/${name.split('/').at(-1)}`)].sort());
   for (const [name, encoded] of entries.filter(([name]) => /\.(html|css|js)$/.test(name))) {
     const text = Buffer.from(encoded, 'base64').toString();
     for (const [url] of text.matchAll(/\/_wip\/[^\s"'<>)};]+/g)) {
@@ -86,8 +86,21 @@ test('deterministic release derives from asset bytes, not HTML or timestamps', a
   assert.deepEqual(snapshot(output), original);
   writeFileSync(join(root, 'index.html'), '<p>new social links</p>');
   assert.equal(build({ root, output, log() {} }).release, first.release);
+  writeFileSync(join(root, 'wishlist.html'), '<p>new wishlist copy</p>');
+  assert.equal(build({ root, output, log() {} }).release, first.release);
+  assert.equal(readFileSync(join(output, 'wishlist.html'), 'utf8'), '<p>new wishlist copy</p>');
   writeFileSync(join(root, 'gum-idle.js'), 'changed asset');
   assert.notEqual(build({ root, output, log() {} }).release, first.release);
-  assert.equal(first.publicFileCount, assets.length + 1);
+  assert.equal(first.publicFileCount, assets.length + 2);
   assert.match(logs[0], new RegExp(`${first.release}.*${first.publicFileCount} public files`));
+});
+
+test('a symlink wishlist page cannot publish private files or replace a prior build', async t => {
+  const { root, output, build } = await fixture(t);
+  build({ root, output, log() {} });
+  const before = snapshot(output);
+  renameSync(join(root, 'wishlist.html'), join(root, 'private-wishlist.html'));
+  symlinkSync(join(root, 'private-wishlist.html'), join(root, 'wishlist.html'));
+  assert.throws(() => build({ root, output, log() {} }), /symlink|regular file/i);
+  assert.deepEqual(snapshot(output), before);
 });

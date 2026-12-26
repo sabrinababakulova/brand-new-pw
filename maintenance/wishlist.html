@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f8edf9"><meta name="description" content="A little collection of things Sabrina would love. Pick a wish, keep the surprise.">
+<meta name="referrer" content="no-referrer"><title>Sabrina’s little wishlist</title>
+<link rel="icon" type="image/svg+xml" href="/_wip/favicon.svg?v=2">
+<link rel="preload" href="/_wip/space-medium.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+<link rel="preload" href="/_wip/space-bold.woff2" as="font" type="font/woff2" crossorigin="anonymous">
+<link rel="stylesheet" href="/_wip/fonts.css"><link rel="stylesheet" href="/_wip/wishlist.css">
+<script type="module" src="/_wip/wishlist.js"></script><script type="module" src="/_wip/scene-loader.js"></script>
+</head>
+<body>
+<canvas id="flow" aria-hidden="true"></canvas><div class="shade" aria-hidden="true"></div>
+<a class="skip" href="#wishes">Skip to wishes</a>
+<div class="frame">
+<header><a class="home" href="/" aria-label="Sabrina’s homepage">sb<span>✳</span></a><nav aria-label="Wishlist navigation"><button type="button" class="circle" id="share" aria-label="Share wishlist" title="Share wishlist">↗</button></nav></header>
+<main>
+<section class="hero" aria-labelledby="page-title"><p class="eyebrow" id="eyebrow">A FEW THINGS I’D LOVE</p><h1 id="page-title">little wishes<span class="period">.</span><br><em>big smiles.</em></h1><p class="intro" id="intro">For the “what would you like?” moments.<br>Pick a little something. Keep it a surprise.</p><div class="hero-bottom"><p class="note"><span aria-hidden="true">✧</span> Thoughtfulness &gt; price tags.</p></div></section>
+<section class="collection" id="wishes" aria-labelledby="collection-title"><div class="section-heading"><h2 id="collection-title">The wishlist <span id="count"></span></h2><p id="privacy-note">Reserve a gift to avoid doubles. Sabrina won’t see who picked what.</p></div>
+<div class="filters"><label class="search"><span>Search wishes</span><input id="search" type="search" placeholder="Something in mind?" maxlength="160"></label><label><span>Category</span><select id="category"><option value="">All categories</option></select></label><label><span>Sort by</span><select id="sort"><option value="priority">Most wanted first</option><option value="title">Name A–Z</option><option value="price-asc">Price: low to high*</option><option value="price-desc">Price: high to low*</option></select></label></div>
+<div class="toggles"><label><input id="priority" type="checkbox"> Most wanted only <span aria-hidden="true">✦</span></label><label><input id="received" type="checkbox"> Received wishes</label><button id="reset" class="text-button" type="button">Reset filters</button></div>
+<p id="price-note" class="fine" hidden>* Prices are grouped by currency, not converted.</p>
+<p id="notice" class="notice" role="status" aria-live="polite"></p>
+<div id="state" class="empty" role="status"><span class="empty-icon" aria-hidden="true">✧</span><h3>Gathering little wishes…</h3><p>Just a moment.</p></div><div id="grid" class="grid" aria-busy="true"></div>
+</section>
+</main>
+<footer><p>Made of little wishes <em>&amp;</em> good intentions.</p><button id="motion" type="button" aria-pressed="false">Pause background animation</button></footer>
+</div>
+<dialog id="modal" aria-labelledby="modal-title"><form id="modal-form"><div class="dialog-head"><p class="eyebrow" id="modal-kicker">A LITTLE WISH</p><button id="modal-close" type="button" class="circle" aria-label="Close dialog">×</button></div><h2 id="modal-title"></h2><div id="modal-body"></div><p id="modal-error" class="error" role="alert"></p><div class="dialog-actions"><button id="modal-cancel" type="button">Cancel</button><button id="modal-submit" type="submit" class="primary">Save</button></div></form></dialog>
+<noscript><p class="noscript">Please enable JavaScript to view and reserve wishes. No gifts can be loaded without it.</p></noscript>
+</body></html>

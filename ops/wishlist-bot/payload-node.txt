@@ -1,0 +1,13 @@
+const message=$('Telegram Trigger').first().json.message;
+if(message?.from?.id!==141023937 || message.from.is_bot!==false || message.chat?.id!==141023937 || message.chat.type!=='private')throw new Error('Wishlist owner only');
+const item=$input.all()[0];
+const payload={message};
+if(item?.binary?.data){
+ const bytes=await this.helpers.getBinaryDataBuffer(0,'data');
+ if(bytes.length>5*1024*1024)throw new Error('Photo too large for wishlist');
+ if(bytes.length<4 || bytes[0]!==255 || bytes[1]!==216 || bytes[2]!==255 || bytes[bytes.length-2]!==255 || bytes[bytes.length-1]!==217)throw new Error('Wishlist photo must be JPEG');
+ payload.imageBase64=bytes.toString('base64');
+}else if(message.photo?.length || message.reply_to_message?.photo?.length){
+ throw new Error('Downloaded photo missing');
+}
+return [{json:payload}];

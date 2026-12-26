@@ -11,3 +11,11 @@ dist-ssr
 .vinxi
 __unconfig*
 todos.json
+
+# Wishlist storage, credentials and historical setup artifacts stay private.
+wishlist-server/.data/
+wishlist-server/owner-setup.json
+wishlist-server/ingest-key
+wishlist-server/*.sqlite*
+ops/wishlist-bot/__pycache__/
+ops/wishlist-bot/*.pyc

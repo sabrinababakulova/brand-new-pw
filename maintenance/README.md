@@ -1,6 +1,6 @@
 # Portfolio maintenance gate
 
-The live domain currently serves a standalone WIP page. The portfolio application,
+The live domain serves a standalone WIP page and a personal wishlist. The portfolio application,
 source files, build, and running `brand-new-pw.service` remain unchanged.
 
 ## Standalone quick start
@@ -16,7 +16,9 @@ npm --prefix maintenance run serve
 ```
 
 The preview listens on `127.0.0.1:8080`. Build output is `maintenance/.site/`
-(ignored by Git) with the same `index.html` + `/_wip/` layout used in production.
+(ignored by Git) with `index.html`, `wishlist.html` and versioned `/_wip/` assets.
+The basic static preview is for the WIP page; wishlist clean URLs and reservations
+require the explicit nginx routes and API service described below.
 Deploy that output only to the separate maintenance web root; do not replace the
 portfolio's `src/`, `public/`, or app build. The original nginx proxy must already
 be gated as described below. Publishing this folder alone does not enable the gate.
@@ -29,9 +31,11 @@ but only the current contact-pull design is packaged.
 ## Files
 
 - Editable page source: this directory (`maintenance/`).
-- Public deployment: `/var/www/sabrina-wip/index.html` and versioned assets under `/var/www/sabrina-wip/_wip/<release>/`.
-- Only `/_wip/` serves assets. All other URLs return the WIP document, including old
-  routes/assets. The portfolio HTML is not sent to visitors.
+- Public deployment: `/var/www/sabrina-wip/index.html`, `wishlist.html`, and versioned assets under `/var/www/sabrina-wip/_wip/<release>/`.
+- Only `/_wip/` serves static assets. `/wishlist` serves the public wishlist;
+  legacy `/wishlist/manage` redirects there. `/wishlist/api/` reaches its separate
+  loopback API. All other URLs return the WIP
+  document, including old portfolio routes/assets. The portfolio HTML is not sent.
 - Local Three.js modules: copied from the existing installed `three/build/` directory.
 - Fonts: self-hosted Space Grotesk (Google Fonts; SIL Open Font License).
 - TLS, redirects, and the existing nginx security headers remain in place.
@@ -40,7 +44,7 @@ but only the current contact-pull design is packaged.
 ## Update the placeholder
 
 Copy the complete tested `maintenance/.site/_wip/<release>/` directory to the matching
-public asset path first, then deploy `index.html` last. Retain previous releases and
+public asset path first, then publish both generated HTML pages. Retain previous releases and
 legacy assets for already-open tabs and rollback. The generated release ID is derived
 from public asset contents; every HTML, CSS and JavaScript asset URL is rewritten to
 that release path. HTML-only link/text edits do not invalidate unchanged assets.
@@ -134,6 +138,45 @@ check that unrelated bubbles keep floating, pause/reduced motion freeze all
 centers, and release eventually resumes from the held position without a jump.
 Ignore social links/controls and release on pointercancel, blur, resize, visibility
 loss and reduced-motion changes. Keep the original portfolio and TLS gate intact.
+
+## Personal wishlist — Telegram publishing only
+
+The homepage gift icon opens `/wishlist` in the same tab, preserving all six
+profile links and the existing pink/lavender style. The website has **no gift
+creation, editing, account, login or setup interface**. Legacy management URLs
+redirect to the public list and old browser management API routes return404.
+
+To publish, Sabrina privately messages **@material_gowrl_bot**:
+- Send one photo with the gift name/details and an HTTPS product link in its caption.
+- Or send a photo first, wait for the bot’s photo confirmation, then send its name/details and link within24 hours.
+- A text message with a link may also reply directly to its photo.
+
+Only the configured numeric owner/private-chat identity may publish. Existing
+non-wishlist bot conversations keep their original routing. Telegram message IDs
+are deduplicated durably, so transport retries do not duplicate gifts. Downloads
+use the bot’s existing Telegram credential; bot/file URLs and tokens are never
+published. JPEG copies are served from restricted API image storage.
+
+Visitors can browse, follow shop links, reserve a gift, and cancel their own
+reservation in the same browser. Reservation cookies are private/HttpOnly and
+expire after30 days. No visitor email/name is collected. Browser administration
+and owner-password setup have been removed, including their server authorization.
+
+The API source and isolated tests live in `../wishlist-server/`. Its unprivileged
+unit lives in `../ops/wishlist/`; runtime is `/opt/sabrina-wishlist`, private state
+is `/var/lib/sabrina-wishlist` (0700). The authenticated ingest route
+`/internal/telegram` is loopback-only and is **never proxied by nginx**. Its key is
+kept in a private runtime file and an encrypted n8n header-auth credential, never
+in source or public assets. See `../ops/wishlist-bot/README.md` for bot wiring.
+
+Install `nginx-wishlist.conf` as the domain-specific wishlist snippet alongside
+the unchanged performance snippet. Keep no-store/security headers and overwrite
+forwarded client headers. No original portfolio rebuild/restart is needed.
+
+Run maintenance, API, bot-routing/migration and original app tests. Exercise
+synthetic gift ingestion and reservations against isolated databases only; never
+seed production with test items. Deploy the reviewed versioned assets before HTML,
+preserve old immutable releases and verify live routes/headers/mobile rendering.
 
 ## Restore the original portfolio
 

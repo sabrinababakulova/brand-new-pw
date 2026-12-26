@@ -1,0 +1,38 @@
+[Unit]
+Description=Sabrina personal wishlist API
+After=network.target
+
+[Service]
+Type=simple
+User=sabrina-wishlist
+Group=sabrina-wishlist
+WorkingDirectory=/opt/sabrina-wishlist
+ExecStart=/usr/bin/node --max-old-space-size=128 /opt/sabrina-wishlist/server.mjs
+Environment=NODE_ENV=production
+Environment=WISHLIST_DATA_DIR=/var/lib/sabrina-wishlist
+Environment=WISHLIST_ORIGIN=https://sabrinababakulova.uz
+Environment=WISHLIST_ALLOWED_ORIGINS=https://sabrinababakulova.uz,https://www.sabrinababakulova.uz
+Environment=WISHLIST_PORT=3086
+Restart=on-failure
+RestartSec=3
+UMask=0077
+StateDirectory=sabrina-wishlist
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/sabrina-wishlist
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target
