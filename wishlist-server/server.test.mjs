@@ -33,6 +33,58 @@ function mergeCookies(existing,...responses){
 }
 async function seed(f,id=1,extra={}){const r=await f.ingest(message(id,extra));assert.equal(r.status,200);assert.equal(r.body.status,'created');return r.body.itemId;}
 async function text(f,id,value,extra={}){return f.raw('/internal/telegram','POST',{message:message(id,{photo:undefined,caption:undefined,text:value,...extra})},'',{'X-Wishlist-Ingest-Key':key});}
+test('plain text and link-only wishes publish without media and replay exactly once',async t=>{
+ const f=await fixture(t);
+ const created=await text(f,1,'  A pottery class  \n Learn something new ');
+ assert.equal(created.body.status,'created');
+ const item=(await f.request('/items')).body.items[0];
+ assert.equal(item.title,'A pottery class');assert.equal(item.description,'Learn something new');
+ assert.equal(item.url,'');assert.equal(item.imageUrl,'');
+ await f.restart();assert.equal((await text(f,1,'Edited text')).body.itemId,created.body.itemId);
+ const results=await Promise.all([text(f,2,'https://shop.example/gift'),text(f,2,'https://shop.example/gift')]);
+ assert.deepEqual(results.map(r=>r.body.status).sort(),['created','duplicate']);
+ const items=(await f.request('/items')).body.items;assert.equal(items.length,2);
+ assert.equal(items[0].title,'Wishlist item');assert.equal(items[0].imageUrl,'');
+ assert.deepEqual(items[1],item);assert.ok(!(await readdir(f.dir)).includes('images'));
+});
+test('photo caption without a link creates even below the photo high-water mark',async t=>{
+ const f=await fixture(t);assert.equal((await f.ingest(message(20,{caption:undefined}))).body.status,'pending');
+ const created=await f.ingest(message(10,{caption:'A bicycle\nFor weekends'}));
+ assert.equal(created.body.status,'created');
+ const item=(await f.request('/items')).body.items[0];assert.equal(item.title,'A bicycle');assert.equal(item.description,'For weekends');assert.equal(item.url,'');
+ assert.deepEqual((await f.raw(item.imageUrl)).bytes,Buffer.from(jpeg,'base64'));
+ assert.equal((await f.ingest(message(10,{caption:'Changed'}))).body.itemId,created.body.itemId);
+ assert.equal((await text(f,21,'https://shop.example/pending')).body.status,'created');
+});
+test('pending photo is consumed once by plain text without a link after restart',async t=>{
+ const f=await fixture(t);assert.equal((await f.ingest(message(1,{caption:undefined}))).body.status,'pending');
+ await f.restart();const results=await Promise.all([text(f,2,'A bicycle'),text(f,2,'A bicycle')]);
+ assert.deepEqual(results.map(r=>r.body.status).sort(),['created','duplicate']);
+ const item=(await f.request('/items')).body.items[0];assert.equal(item.url,'');
+ assert.deepEqual((await f.raw(item.imageUrl)).bytes,Buffer.from(jpeg,'base64'));
+ assert.equal((await f.ingest(message(1,{caption:undefined}))).body.itemId,item.id);
+ await text(f,3,'A second wish');assert.equal((await f.request('/items')).body.items[0].imageUrl,'');
+});
+test('commands and empty text reject without consuming pending media or message ids',async t=>{
+ const f=await fixture(t);assert.equal((await f.ingest(message(1,{caption:undefined}))).body.status,'pending');
+ for(const [value,extra] of [['',{}],[' \n\t ',{}],['/start',{}],['  /add https://shop.example/gift',{}],['Gift /add',{entities:[{type:'bot_command',offset:5,length:4}]}]]){
+  assert.equal((await text(f,2,value,extra)).status,400,value);
+ }
+ assert.equal((await f.ingest(message(3,{caption:'/start'}))).status,400);
+ assert.equal((await f.ingest(message(3,{caption:'Gift /add',caption_entities:[{type:'bot_command',offset:5,length:4}]}))).status,400);
+ assert.deepEqual((await f.request('/items')).body.items,[]);
+ const created=await text(f,2,'A valid wish');assert.equal(created.body.status,'created');
+ const item=(await f.request('/items')).body.items[0];assert.match(item.imageUrl,/\.jpg$/);
+});
+test('text-only invalid links and foreign owners cannot consume pending media',async t=>{
+ const f=await fixture(t);await f.ingest(message(1,{caption:undefined}));
+ for(const value of ['https://','http://shop.example/gift','https://127.0.0.1/gift','https://shop.example/gift https://user:pass@shop.example/other'])assert.equal((await text(f,2,value)).status,400,value);
+ assert.equal((await text(f,2,'Gift',{entities:[{type:'text_link',offset:0,length:4,url:'javascript:alert(1)'}]})).status,400);
+ assert.equal((await text(f,2,'Gift',{from:{id:123,is_bot:false}})).status,403);
+ assert.equal((await text(f,2,'Gift',{chat:{id:141023937,type:'group'}})).status,403);
+ assert.deepEqual((await f.request('/items')).body.items,[]);
+ assert.equal((await text(f,2,'A valid gift')).body.status,'created');assert.match((await f.request('/items')).body.items[0].imageUrl,/\.jpg$/);
+});
 test('ingestion bounds decoded JPEG to 5 MiB and JSON body to 8 MiB',async t=>{
  const f=await fixture(t);const image=Buffer.alloc(5*1024*1024,0);image.set([255,216,255]);image.set([255,217],image.length-2);
  const accepted=await f.ingest(message(300),image.toString('base64'));assert.equal(accepted.status,200);assert.equal(accepted.body.status,'created');
@@ -96,25 +148,28 @@ test('photo pending survives restart, is consumed once and expires after 24 hour
  await f.restart();assert.equal((await text(f,11,'https://127.0.0.1/a')).status,400);
  const created=await text(f,12,'My present\nhttps://shop.example/gift');assert.equal(created.body.status,'created');assert.equal((await f.request('/items')).body.items[0].title,'My present');
  assert.equal((await f.ingest(photo)).body.status,'duplicate');
- assert.equal((await text(f,13,'https://shop.example/second')).body.status,'needs-photo');
+ assert.equal((await text(f,13,'https://shop.example/second')).body.status,'created');
+ assert.equal((await f.request('/items')).body.items[0].imageUrl,'');
  assert.equal((await text(f,12,'https://shop.example/gift')).body.status,'duplicate');
- assert.equal((await f.request('/items')).body.items.length,1);
+ assert.equal((await f.request('/items')).body.items.length,2);
  assert.equal((await f.ingest(message(14,{caption:undefined}))).body.status,'pending');f.advance(day);
- await f.restart();assert.equal((await text(f,15,'https://shop.example/expired')).body.status,'needs-photo');
+ await f.restart();assert.equal((await text(f,15,'https://shop.example/expired')).body.status,'created');
+ assert.equal((await f.request('/items')).body.items[0].imageUrl,'');
 });
-test('URL arriving before its photo remains retryable after restart and creates exactly once',async t=>{
+test('text before a slow photo publishes once without retroactive attachment across restarts',async t=>{
  const f=await fixture(t),url='https://shop.example/delayed';
- assert.equal((await text(f,101,url)).body.status,'needs-photo');
- await f.restart();assert.equal((await text(f,101,url)).body.status,'needs-photo');
+ const created=await text(f,101,url);assert.equal(created.body.status,'created');
+ const item=(await f.request('/items')).body.items[0];assert.equal(item.imageUrl,'');
+ await f.restart();assert.equal((await text(f,101,url)).body.status,'duplicate');
  assert.equal((await f.ingest(message(100,{caption:undefined}))).body.status,'pending');
  await f.restart();
  const retries=await Promise.all([text(f,101,url),text(f,101,url)]);
- assert.deepEqual(retries.map(r=>r.body.status).sort(),['created','duplicate']);
- const id=retries.find(r=>r.body.status==='created').body.itemId;
- assert.ok(retries.every(r=>r.status===200&&r.body.itemId===id));
- await f.restart();assert.equal((await text(f,101,url)).body.itemId,id);
- const items=(await f.request('/items')).body.items;assert.equal(items.length,1);assert.equal(items[0].url,url);
+ assert.ok(retries.every(r=>r.status===200&&r.body.status==='duplicate'&&r.body.itemId===created.body.itemId));
+ assert.deepEqual((await f.request('/items')).body.items,[item]);
+ const next=await text(f,102,'Next wish');assert.equal(next.body.status,'created');
+ const items=(await f.request('/items')).body.items;assert.equal(items.length,2);
  assert.deepEqual((await f.raw(items[0].imageUrl)).bytes,Buffer.from(jpeg,'base64'));
+ assert.deepEqual(items[1],item);
 });
 test('latest photo sequence survives reversed delivery, consumption and restart',async t=>{
  const f=await fixture(t),newer=Buffer.from([255,216,255,42,255,217]).toString('base64');
@@ -127,21 +182,23 @@ test('latest photo sequence survives reversed delivery, consumption and restart'
  await f.restart();
  assert.equal((await f.ingest(message(140,{caption:undefined}))).body.status,'duplicate');
  await f.restart();
- assert.equal((await text(f,202,'https://shop.example/no-stale')).body.status,'needs-photo');
+ assert.equal((await text(f,202,'https://shop.example/no-stale')).body.status,'created');
+ assert.equal((await f.request('/items')).body.items[0].imageUrl,'');
  assert.equal((await f.ingest(message(150,{caption:undefined}))).body.status,'duplicate');
  assert.equal((await f.ingest(message(200,{caption:undefined}),newer)).body.itemId,item.id);
- assert.equal((await f.request('/items')).body.items.length,1);
+ assert.equal((await f.request('/items')).body.items.length,2);
 });
 test('earlier text never consumes a later pending photo, including after restart',async t=>{
  const f=await fixture(t);assert.equal((await f.ingest(message(300,{caption:undefined}))).body.status,'pending');
  await f.restart();
- assert.equal((await text(f,299,'https://shop.example/earlier')).body.status,'needs-photo');
- assert.deepEqual((await f.request('/items')).body.items,[]);
+ const earlier=await text(f,299,'An earlier wish');assert.equal(earlier.body.status,'created');
+ const item=(await f.request('/items')).body.items[0];assert.equal(item.imageUrl,'');
  await f.restart();
- assert.equal((await text(f,299,'https://shop.example/earlier')).body.status,'needs-photo');
+ assert.equal((await text(f,299,'An earlier wish')).body.status,'duplicate');
  assert.equal((await text(f,301,'https://shop.example/later')).body.status,'created');
- assert.equal((await text(f,299,'https://shop.example/earlier')).body.status,'needs-photo');
- const items=(await f.request('/items')).body.items;assert.equal(items.length,1);assert.equal(items[0].url,'https://shop.example/later');
+ assert.equal((await text(f,299,'An earlier wish')).body.itemId,earlier.body.itemId);
+ const items=(await f.request('/items')).body.items;assert.equal(items.length,2);assert.equal(items[0].url,'https://shop.example/later');
+ assert.deepEqual((await f.raw(items[0].imageUrl)).bytes,Buffer.from(jpeg,'base64'));assert.deepEqual(items[1],item);
 });
 test('reply photo must precede its text and invalid ordering cannot consume a message or pending photo',async t=>{
  const f=await fixture(t);assert.equal((await f.ingest(message(400,{caption:undefined}))).body.status,'pending');
@@ -156,13 +213,22 @@ test('reply photo must precede its text and invalid ordering cannot consume a me
  assert.equal((await text(f,502,'https://shop.example/pending')).body.status,'created');
  assert.equal((await f.request('/items')).body.items.length,2);
 });
-test('pending reply media is sequenced by the photo id rather than its later wrapper text',async t=>{
- const f=await fixture(t);
- const pending=await f.ingest(message(600,{photo:undefined,caption:undefined,text:'Photo for later',reply_to_message:message(550,{caption:undefined})}));
- assert.equal(pending.body.status,'pending');
+test('explicit reply photo with plain text creates directly without a product link',async t=>{
+ const f=await fixture(t);await f.ingest(message(540,{caption:undefined}));
+ const created=await f.ingest(message(600,{photo:undefined,caption:undefined,text:'Photo for this wish',reply_to_message:message(550,{caption:undefined})}));
+ assert.equal(created.body.status,'created');
+ const item=(await f.request('/items')).body.items[0];assert.equal(item.title,'Photo for this wish');assert.equal(item.url,'');
+ assert.deepEqual((await f.raw(item.imageUrl)).bytes,Buffer.from(jpeg,'base64'));
  await f.restart();
- assert.equal((await text(f,551,'https://shop.example/source-order')).body.status,'created');
- assert.equal((await f.request('/items')).body.items.length,1);
+ assert.equal((await text(f,551,'A separate pending wish')).body.status,'created');
+ const items=(await f.request('/items')).body.items;assert.equal(items.length,2);assert.match(items[0].imageUrl,/\.jpg$/);
+});
+test('pending reply media is sequenced by the photo id rather than its later wrapper',async t=>{
+ const f=await fixture(t);
+ const pending=await f.ingest(message(600,{photo:undefined,caption:undefined,text:'',reply_to_message:message(550,{caption:undefined})}));
+ assert.equal(pending.body.status,'pending');
+ await f.restart();assert.equal((await text(f,551,'A source-ordered wish')).body.status,'created');
+ const items=(await f.request('/items')).body.items;assert.equal(items.length,1);assert.match(items[0].imageUrl,/\.jpg$/);
 });
 test('photo high-water survives direct creation, reply creation and pending expiry',async t=>{
  for(const mode of ['caption','reply','expired'])await t.test(mode,async t=>{
@@ -171,12 +237,14 @@ test('photo high-water survives direct creation, reply creation and pending expi
   else if(mode==='reply')assert.equal((await f.ingest(message(201,{photo:undefined,caption:undefined,text:'https://shop.example/reply',reply_to_message:message(200,{caption:undefined})}))).body.status,'created');
   else{
    assert.equal((await f.ingest(message(200,{caption:undefined}))).body.status,'pending');
-   f.advance(day);assert.equal((await text(f,201,'https://shop.example/expired')).body.status,'needs-photo');
+   f.advance(day);assert.equal((await text(f,201,'https://shop.example/expired')).body.status,'created');
+   assert.equal((await f.request('/items')).body.items[0].imageUrl,'');
   }
   await f.restart();
   assert.equal((await f.ingest(message(150,{caption:undefined}))).body.status,'duplicate');
-  await f.restart();assert.equal((await text(f,202,'https://shop.example/no-stale')).body.status,'needs-photo');
-  assert.equal((await f.request('/items')).body.items.length,mode==='expired'?0:1);
+  await f.restart();assert.equal((await text(f,202,'https://shop.example/no-stale')).body.status,'created');
+  assert.equal((await f.request('/items')).body.items[0].imageUrl,'');
+  assert.equal((await f.request('/items')).body.items.length,2);
  });
 });
 test('additive sequence table initializes from existing pending data without losing it',async t=>{
@@ -190,7 +258,8 @@ test('additive sequence table initializes from existing pending data without los
  const items=(await f.request('/items')).body.items;assert.equal(items.length,1);
  assert.deepEqual((await f.raw(items[0].imageUrl)).bytes,Buffer.from(newer,'base64'));
  await f.restart();assert.equal((await f.ingest(message(140,{caption:undefined}))).body.status,'duplicate');
- assert.equal((await text(f,202,'https://shop.example/no-stale')).body.status,'needs-photo');
+ assert.equal((await text(f,202,'https://shop.example/no-stale')).body.status,'created');
+ assert.equal((await f.request('/items')).body.items[0].imageUrl,'');
  assert.equal((await text(f,201,'https://shop.example/upgraded')).body.itemId,created.body.itemId);
 });
 test('Telegram retries race atomically and replay after restart does not create again',async t=>{

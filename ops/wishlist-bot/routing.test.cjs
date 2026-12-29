@@ -7,14 +7,17 @@ test('only trusted numeric private owner messages can publish',()=>{
  assert.equal(classify(msg({photo:[{file_id:'small'},{file_id:'large'}]})).candidate,true);
  for(const change of [{from:{id:4}},{from:{id:141023937}},{from:{id:'141023937'}},{from:{id:141023937,is_bot:true}},{chat:{id:-10,type:'group'}},{chat:{id:141023937,type:'supergroup'}},{chat:{id:4,type:'private'}}])assert.equal(classify(msg({...change,photo:[{file_id:'photo'}]})).candidate,false);
 });
-test('photo, caption, later text and reply-photo dispatch without changing other conversations',()=>{
+test('text wishes route with optional links/photos while commands and empty messages do not publish',()=>{
  const {classify}=load();
- assert.equal(classify(msg({text:'hello'})).candidate,false);
+ assert.equal(classify(msg({text:'hello'})).candidate,true);
+ assert.equal(classify(msg({text:'   \n  '})).candidate,false);
+ assert.equal(classify(msg({text:'/start'})).candidate,false);
+ assert.equal(classify(msg({text:'/help@material_gowrl_bot',entities:[{type:'bot_command',offset:0,length:24}]})).candidate,false);
  assert.equal(classify(msg({text:'Something https://shop.example/gift'})).candidate,true);
  assert.equal(classify(msg({text:'Something',entities:[{type:'text_link',offset:0,length:9,url:'https://shop.example/gift'}]})).candidate,true);
  assert.equal(classify(msg({photo:[{file_id:'small'},{file_id:'large'}]})).photoId,'large');
  assert.equal(classify(msg({text:'A book https://shop.example',reply_to_message:{photo:[{file_id:'reply-photo'}]}})).photoId,'reply-photo');
- assert.equal(classify(msg({text:'hello',reply_to_message:{photo:[{file_id:'reply-photo'}]}})).candidate,false);
+ assert.equal(classify(msg({text:'hello',reply_to_message:{photo:[{file_id:'reply-photo'}]}})).photoId,'reply-photo');
 });
 test('payload Code node reads real binary helper and strips unrelated data',async()=>{
  const source=fs.readFileSync(__dirname+'/payload-node.txt','utf8');const message=msg({photo:[{file_id:'photo'}]});let reads=0;

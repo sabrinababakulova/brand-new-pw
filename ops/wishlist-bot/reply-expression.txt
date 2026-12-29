@@ -1,0 +1,1 @@
+={{ ({created:'Added to your wishlist 🎁\nhttps://sabrinababakulova.uz/wishlist',duplicate:'This message was already received. No duplicate was added.',pending:'Photo saved. Send or resend the wish name/details within 24 hours. A shop link is optional.'})[$json.status] || 'I couldn’t save that wish. Send its name/details and try again. Photos and shop links are optional.' }}

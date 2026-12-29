@@ -151,9 +151,10 @@ and their shop/reservation actions. When there are no active wishes, a visible
 filters, sorting or sharing UI. Loading/success announcements stay screen-reader-only.
 
 To publish, Sabrina privately messages **@material_gowrl_bot**:
-- Send one photo with the gift name/details and an HTTPS product link in its caption.
-- Or send a photo first, wait for the bot’s photo confirmation, then send its name/details and link within24 hours.
-- A text message with a link may also reply directly to its photo.
+- Send the wish name/details as a plain text message; photos and links are optional.
+- Optionally include an HTTPS shop link, or send a photo with the details in its caption.
+- A photo without a caption waits up to24 hours for the next text message. Wait for photo confirmation first; an explicit reply to the photo also works.
+- Empty messages and bot commands such as `/start` are not published as wishes.
 
 Only the configured numeric owner/private-chat identity may publish. Existing
 non-wishlist bot conversations keep their original routing. Telegram message IDs

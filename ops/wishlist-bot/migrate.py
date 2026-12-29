@@ -19,7 +19,7 @@ def transform(nodes,connections,credential_id):
  def condition(expr):return {'conditions':{'options':{'caseSensitive':True,'leftValue':'','typeValidation':'strict','version':2},'conditions':[{'id':str(uuid.uuid4()),'leftValue':expr,'rightValue':True,'operator':{'type':'boolean','operation':'true','singleValue':True}}],'combinator':'and'},'options':{}}
  classifier=(ROOT/'routing.cjs').read_text()+"\nreturn $input.all().map((item,i)=>({...item,json:{...item.json,wishlistRoute:classify(item.json.message)},pairedItem:{item:i}}));\n"
  photo=copy.deepcopy(byname['Download Telegram Photo']);photo.update(name=NAMES[3],id=str(uuid.uuid4()),position=[x+800,y-450],onError='continueRegularOutput');photo['parameters']['fileId']="={{ $('Classify Wishlist Message').first().json.wishlistRoute.photoId }}"
- reply="={{ ({created:'Added to your wishlist 🎁\\nhttps://sabrinababakulova.uz/wishlist',duplicate:'This message was already received. No duplicate was added. If a photo is pending, send or resend its text and HTTPS shop link.',pending:'Photo saved. Now send the gift name/details and its HTTPS shop link (within 24 hours).', 'needs-photo':'Send a gift photo first, then its name/details and HTTPS shop link — or put the text and link in the photo caption. If your photo is still downloading, wait for its confirmation and resend this same text/link.'})[$json.status] || 'I couldn’t save that wish. Use a photo and a valid HTTPS shop link, then try again. Nothing was confirmed as saved.' }}"
+ reply=(ROOT/'reply-expression.txt').read_text().strip()
  nodes.extend([
  node(NAMES[0],'code',{'mode':'runOnceForAllItems','jsCode':classifier},200),
  node(NAMES[1],'if',condition('={{ $json.wishlistRoute.candidate }}'),400),

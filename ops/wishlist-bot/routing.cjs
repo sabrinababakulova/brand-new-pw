@@ -5,9 +5,10 @@ function classify(message){
  const photos=Array.isArray(m.photo)?m.photo:[];
  const text=typeof m.text==='string'?m.text:typeof m.caption==='string'?m.caption:'';
  const entities=Array.isArray(m.entities)?m.entities:Array.isArray(m.caption_entities)?m.caption_entities:[];
- const linked=/https?:\/\/\S+/i.test(text)||entities.some(e=>e?.type==='text_link'&&typeof e.url==='string'&&/^https?:\/\//i.test(e.url));
+ const command=text.trimStart().startsWith('/')||entities.some(e=>e?.type==='bot_command');
+ const hasText=Boolean(text.trim())&&!command;
  const replyPhotos=Array.isArray(m.reply_to_message?.photo)?m.reply_to_message.photo:[];
- const photoId=(photos.length?photos:linked?replyPhotos:[]).at(-1)?.file_id;
- return {candidate:Boolean(photos.length||linked),photoId:typeof photoId==='string'?photoId:null};
+ const photoId=(photos.length?photos:hasText?replyPhotos:[]).at(-1)?.file_id;
+ return {candidate:!command&&Boolean(photos.length||hasText),photoId:typeof photoId==='string'?photoId:null};
 }
 if(typeof module!=='undefined')module.exports={classify};

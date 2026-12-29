@@ -35,6 +35,7 @@ function telegramText(message){
  if(typeof text!=='string')fail(400,'Invalid message text');
  const entities=message.caption!==undefined?message.caption_entities:message.entities;
  if(entities!==undefined&&!Array.isArray(entities))fail(400,'Invalid entities');
+ if(text.trimStart().startsWith('/')||(entities??[]).some(e=>e?.type==='bot_command'))fail(400,'Bot commands are not wishes');
  const links=[],spans=[];
  for(const entity of entities??[]){
   if(!entity||!['url','text_link'].includes(entity.type))continue;
@@ -43,7 +44,7 @@ function telegramText(message){
   links.push(entity.type==='text_link'?entity.url:text.slice(offset,offset+length));
   spans.push([offset,offset+length]);
  }
- for(const match of text.matchAll(/https?:\/\/[^\s]+/gi)){links.push(match[0]);spans.push([match.index,match.index+match[0].length]);}
+ for(const match of text.matchAll(/https?:\/\/[^\s]*/gi)){links.push(match[0]);spans.push([match.index,match.index+match[0].length]);}
  // Validate every supplied product link, not only the first one selected.
  for(const url of links){
   if(typeof url!=='string'||!url)fail(400,'Invalid link URL');
@@ -96,10 +97,11 @@ export function createWishlistServer({dbPath,origin,ingestKey,ownerId=141023937,
     try{
     const previous=db.prepare('SELECT item FROM telegram_messages WHERE chat=? AND message=?').get(m.chat.id,m.message_id);
     if(previous){db.exec('COMMIT');return send(200,{status:'duplicate',...(previous.item?{itemId:previous.item}:{}),message:'This Telegram message was already received.'});}
-    const data=telegramText(m),url=data.url;
+    const data=telegramText(m),hasText=!!(m.caption??m.text??'').trim();
     db.prepare('DELETE FROM telegram_pending WHERE expires<=?').run(now());
     let filename,usedPending=false;
     const source=m.photo?m:m.reply_to_message?.photo?m.reply_to_message:null;
+    if(!hasText&&!source)fail(400,'Wish text or photo required');
     if(source){
      if(source.from?.id!==ownerId||source.chat?.id!==ownerId||source.chat?.type!=='private'||source.from?.is_bot!==false)fail(403,'Private owner photo required');
      if(!Number.isSafeInteger(source.message_id)||source.message_id<=0||(source!==m&&source.message_id>=m.message_id))fail(400,'Invalid photo message id');
@@ -115,7 +117,7 @@ export function createWishlistServer({dbPath,origin,ingestKey,ownerId=141023937,
      // Download completion is not Telegram message order. Keep the high-water
      // mark even after consumption/expiry so a delayed older photo cannot return.
      const latest=db.prepare('SELECT message FROM telegram_photo_sequence WHERE chat=?').get(m.chat.id);
-     if(!url&&latest&&source.message_id<=latest.message){
+     if(!hasText&&latest&&source.message_id<=latest.message){
       db.prepare('INSERT INTO telegram_messages VALUES(?,?,NULL)').run(m.chat.id,m.message_id);
       db.exec('COMMIT');
       return send(200,{status:'duplicate',message:'This photo is not newer than the latest received photo. No pending photo was changed.'});
@@ -123,17 +125,15 @@ export function createWishlistServer({dbPath,origin,ingestKey,ownerId=141023937,
      db.prepare('INSERT INTO telegram_photo_sequence VALUES(?,?) ON CONFLICT(chat) DO UPDATE SET message=MAX(message,excluded.message)').run(m.chat.id,source.message_id);
     }else{
      if(Object.hasOwn(body,'imageBase64'))fail(400,'Telegram photo required for supplied image');
-     if(url){filename=db.prepare('SELECT image FROM telegram_pending WHERE chat=? AND message<?').get(m.chat.id,m.message_id)?.image;usedPending=!!filename;}
+     if(hasText){filename=db.prepare('SELECT image FROM telegram_pending WHERE chat=? AND message<?').get(m.chat.id,m.message_id)?.image;usedPending=!!filename;}
     }
-    if(!filename||!url){
-     if(filename)db.prepare('INSERT OR REPLACE INTO telegram_pending VALUES(?,?,?,?)').run(m.chat.id,source.message_id,filename,now()+DAY);
-     // Missing media may still be downloading. Do not make this URL terminal:
-     // retrying the same message must work, including after a process restart.
-     if(filename)db.prepare('INSERT INTO telegram_messages VALUES(?,?,NULL)').run(m.chat.id,m.message_id);
+    if(!hasText&&filename){
+     db.prepare('INSERT OR REPLACE INTO telegram_pending VALUES(?,?,?,?)').run(m.chat.id,source.message_id,filename,now()+DAY);
+     db.prepare('INSERT INTO telegram_messages VALUES(?,?,NULL)').run(m.chat.id,m.message_id);
      db.exec('COMMIT');
-     return send(200,{status:filename?'pending':'needs-photo',message:filename?'Photo saved for 24 hours. Send the HTTPS product link next.':'No earlier photo is ready. Wait for the photo-saved confirmation, then resend the HTTPS link or retry this message. No item was added.'});
+     return send(200,{status:'pending',message:'Photo saved for 24 hours. Send the wish text or HTTPS product link next.'});
     }
-    data.imageUrl='/wishlist/api/images/'+filename;
+    data.imageUrl=filename?'/wishlist/api/images/'+filename:'';
     const id=random();db.prepare('INSERT INTO items VALUES(?,?)').run(id,JSON.stringify(data));
     db.prepare('INSERT INTO telegram_messages VALUES(?,?,?)').run(m.chat.id,m.message_id,id);
     const pending=db.prepare('SELECT message FROM telegram_pending WHERE chat=?').get(m.chat.id);
