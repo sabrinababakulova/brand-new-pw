@@ -40,11 +40,13 @@ async function ui({pathname='/wishlist',mutationStatus=204,failReload=false,rese
   return {nodes,click,requests,recover:()=>{failReload=false;failInitial=false;},releaseWrite,submit:()=>nodes['modal-form'].emit('submit')};
 }
 
-test('page contains only wishes, with no search, filters, sharing or decorative copy',async()=>{
+test('page has the requested heading without search, filters, sharing or extra copy',async()=>{
   const html=readFileSync(new URL('./wishlist.html',import.meta.url),'utf8');
   const css=readFileSync(new URL('./wishlist.css',import.meta.url),'utf8');
   assert.match(css,/\.sr-only\{/);
-  assert.doesNotMatch(html,/<header|<footer|<h1|id="(?:search|category|sort|priority|received|reset|share|count|price-note|privacy-note|intro|eyebrow)"|little wishes|big smiles|Thoughtfulness|Made of little wishes/);
+  assert.match(html,/<h1 id="wishlist-title" class="wishlist-title">sabrina's wishlist<\/h1>/);
+  assert.match(css,/\.wishlist-title\{/);
+  assert.doesNotMatch(html,/<header|<footer|id="(?:search|category|sort|priority|received|reset|share|count|price-note|privacy-note|intro|eyebrow)"|little wishes|big smiles|Thoughtfulness|Made of little wishes/);
   const {nodes}=await ui({items:[{id:'one',title:'Tea',reservation:'available'},{id:'two',title:'Book',reservation:'reserved'},{id:'three',title:'Received',fulfilled:true}]});
   assert.equal(nodes.grid.children.length,2);
   assert.match(text(nodes.grid),/Tea.*Book/);
@@ -143,7 +145,9 @@ test('plain list preserves API order and keeps reservation controls',async()=>{
 test('empty and offline initial loads offer useful public states and GET-only recovery',async()=>{
   const empty=await ui({items:[]});
   assert.match(text(empty.nodes.state),/No wishes yet/);
-  assert.equal(empty.nodes.state.className,'sr-only');
+  assert.equal(empty.nodes.state.className,'empty');
+  assert.equal(empty.nodes.state.hidden,false);
+  assert.equal(empty.nodes.grid.children.length,0);
   assert.equal(descendants(empty.nodes.state).filter(n=>n.tagName==='button').length,0);
   const {nodes,requests,recover,click}=await ui({failInitial:true});
   assert.match(text(nodes.state),/couldn’t load.*Network offline/);

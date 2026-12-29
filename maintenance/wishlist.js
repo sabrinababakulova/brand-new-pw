@@ -77,7 +77,12 @@ if (typeof document !== 'undefined') {
   function render(){
     const list=items.filter(item=>!item.fulfilled);
     $('grid').replaceChildren(...list.map(card));$('grid').setAttribute('aria-busy',String(loading));
-    $('state').className='sr-only';$('state').textContent=list.length?'':'No wishes yet.';$('state').hidden=Boolean(list.length);
+    if(list.length){$('state').replaceChildren();$('state').hidden=true;}
+    else{
+      const icon=el('span','✧','empty-icon');icon.setAttribute('aria-hidden','true');
+      $('state').replaceChildren(icon,el('h2','No wishes yet.'));
+      $('state').className='empty';$('state').hidden=false;
+    }
   }
   async function load(){loading=true;$('grid').setAttribute('aria-busy','true');try{
     const data=await api('/items');if(!Array.isArray(data.items))throw new Error('The wishlist response was incomplete. Please try again.');items=data.items;loaded=true;
