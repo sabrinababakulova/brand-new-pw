@@ -8,6 +8,7 @@ const motionButton = document.querySelector('#motion');
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
 let paused = preference.matches, raf = 0, last = 0;
 function updateMotion() {
+  if (!motionButton) return;
   motionButton.setAttribute('aria-pressed', String(paused));
   motionButton.textContent = paused ? 'Resume background animation' : 'Pause background animation';
 }
@@ -170,7 +171,7 @@ try {
   addEventListener('blur',release);document.addEventListener('pointerleave',release);
   addEventListener('resize',resize,{passive:true});
   function setPaused(value){release();paused=value||preference.matches;last=0;updateMotion();start();}
-  motionButton.addEventListener('click',()=>setPaused(!paused));
+  motionButton?.addEventListener('click',()=>setPaused(!paused));
   addEventListener('keydown',e=>{if(e.code==='Space'&&e.target===document.body){e.preventDefault();setPaused(!paused);}});
   preference.addEventListener('change',e=>setPaused(e.matches));
   document.addEventListener('visibilitychange',()=>{if(document.hidden){release();last=0;}else start();});
@@ -194,4 +195,4 @@ try {
     })})};
   }
   resize();start();
-}catch(error){canvas.hidden=true;motionButton.hidden=true;console.error('Bubblegum scene could not initialize.',error);}
+}catch(error){canvas.hidden=true;if(motionButton)motionButton.hidden=true;console.error('Bubblegum scene could not initialize.',error);}

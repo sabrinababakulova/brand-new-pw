@@ -145,6 +145,9 @@ The homepage gift icon opens `/wishlist` in the same tab, preserving all six
 profile links and the existing pink/lavender style. The website has **no gift
 creation, editing, account, login or setup interface**. Legacy management URLs
 redirect to the public list and old browser management API routes return404.
+The wishlist page itself is only the wish cards and their shop/reservation actions:
+no introductory copy, page headings, footer, search, filters, sorting or sharing UI.
+Empty/loading/status announcements remain accessible without visible filler copy.
 
 To publish, Sabrina privately messages **@material_gowrl_bot**:
 - Send one photo with the gift name/details and an HTTPS product link in its caption.

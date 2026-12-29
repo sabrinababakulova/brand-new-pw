@@ -1,4 +1,4 @@
-import {safeUrl, safeImageUrl, filterWishes, formatPrice, reservationLabel} from './wishlist-model.js';
+import {safeUrl, safeImageUrl, formatPrice, reservationLabel} from './wishlist-model.js';
 
 export async function api(path, {method='GET',body}={}) {
   if (method !== 'GET' && body === undefined) body = {};
@@ -23,7 +23,7 @@ if (typeof document !== 'undefined') {
   function state(title,description,action,label) {
     $('state').replaceChildren(el('span','✧','empty-icon'),el('h3',title),el('p',description));
     if(action)$('state').append(button(label,action,'primary'));
-    $('state').hidden=false;
+    $('state').className='notice';$('state').hidden=false;
   }
   function closeModal(){if(busy)return;$('modal').close();}
   $('modal-close').onclick=closeModal; $('modal-cancel').onclick=closeModal;
@@ -63,7 +63,7 @@ if (typeof document !== 'undefined') {
     if(imageUrl){const img=el('img');img.alt='';img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';img.src=imageUrl;img.onerror=()=>{art.replaceChildren(document.createTextNode('✧'));};art.replaceChildren(img);}
     const body=el('div',null,'card-body'),badges=el('div',null,'badges');if(item.category)badges.append(el('span',item.category,'badge'));if(item.priority)badges.append(el('span','✦ Most wanted','badge wanted'));if(item.fulfilled)badges.append(el('span','Received','badge'));
     body.append(badges,el('h3',item.title));if(item.description)body.append(el('p',item.description,'description'));
-    body.append(el('p',formatPrice(item.price,item.currency),'price'));
+    if(item.price!=null&&Number.isFinite(item.price))body.append(el('p',formatPrice(item.price,item.currency),'price'));
     if(!item.fulfilled)body.append(el('p',reservationLabel(item.reservation),'reservation'));
     const actions=el('div',null,'card-actions');const shop=safeUrl(item.url);
     if(shop){const link=el('a','View in shop ↗','shop');link.href=shop;link.target='_blank';link.rel='noopener noreferrer';actions.append(link);}
@@ -75,27 +75,14 @@ if (typeof document !== 'undefined') {
     article.append(art,body);return article;
   }
   function render(){
-    const list=filterWishes(items,{query:$('search').value,category:$('category').value,sort:$('sort').value,priority:$('priority').checked,received:$('received').checked});
-    $('count').textContent=loaded?`${list.length} ${list.length===1?'wish':'wishes'}`:'';
-    $('grid').replaceChildren(...list.map(card));$('grid').setAttribute('aria-busy',String(loading));$('state').hidden=Boolean(list.length);
-    $('price-note').hidden=!$('sort').value.startsWith('price');
-    if(!loaded)return;
-    if(!list.length){const filtered=$('search').value||$('category').value||$('priority').checked;
-      state(filtered?'No wishes found.':$('received').checked?'No wishes received yet.':'Good things are on their way.',filtered?'Try another search or clear the filters.':'Sabrina hasn’t added any wishes here yet. Come back for a little inspiration.',filtered?reset:null,filtered?'Clear filters':undefined);}
+    const list=items.filter(item=>!item.fulfilled);
+    $('grid').replaceChildren(...list.map(card));$('grid').setAttribute('aria-busy',String(loading));
+    $('state').className='sr-only';$('state').textContent=list.length?'':'No wishes yet.';$('state').hidden=Boolean(list.length);
   }
-  function reset(){ $('search').value='';$('category').value='';$('priority').checked=false;$('received').checked=false;$('sort').value='priority';render(); }
   async function load(){loading=true;$('grid').setAttribute('aria-busy','true');try{
     const data=await api('/items');if(!Array.isArray(data.items))throw new Error('The wishlist response was incomplete. Please try again.');items=data.items;loaded=true;
-    const selected=$('category').value;$('category').replaceChildren(new Option('All categories',''));[...new Set(items.map(i=>i.category).filter(Boolean))].sort().forEach(c=>$('category').append(new Option(c,c)));$('category').value=selected;
     loading=false;render();
   }catch(e){loading=false;$('grid').setAttribute('aria-busy','false');if(loaded){notify(e.message);throw e;}state('The wishes couldn’t load.',e.message,()=>refresh(),'Try again');}}
   async function refresh(){try{await load();}catch(e){state('A little connection hiccup.',e.message,()=>refresh(),'Try again');}}
-  for(const id of ['search','category','sort','priority','received'])$(id).addEventListener(id==='search'?'input':'change',()=>{if(loaded)render();});
-  $('reset').onclick=reset;
-  $('share').onclick=async()=>{
-    const url=location.origin+'/wishlist';try{await navigator.clipboard.writeText(url);notify('Wishlist link copied. Pass a little hint along.');}catch{
-      dialog('Pass a little hint along.','Done',body=>{body.append(el('p','Copy this public link to share your wishlist.'));const wrap=el('label',null,'field');wrap.append(el('span','Public wishlist link'));const input=el('input');input.type='url';input.value=url;input.readOnly=true;wrap.append(input);body.append(wrap);queueMicrotask(()=>{input.focus();input.select();});},async()=>{});
-    }
-  };
   refresh();
 }

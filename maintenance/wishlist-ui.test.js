@@ -22,8 +22,8 @@ const descendants=node=>node.children.flatMap(n=>[n,...descendants(n)]);
 const text=node=>[node.textContent,...node.children.map(text)].join(' ');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 async function ui({pathname='/wishlist',mutationStatus=204,failReload=false,reservation='available',items,failInitial=false,holdWrite=false}={}) {
-  const ids=['notice','state','modal','modal-close','modal-cancel','modal-body','modal-error','modal-title','modal-submit','modal-form','search','category','sort','priority','received','count','grid','price-note','reset','share'];
-  const nodes=Object.fromEntries(ids.map(id=>[id,new Node()]));nodes.sort.value='priority';
+  const ids=['notice','state','modal','modal-close','modal-cancel','modal-body','modal-error','modal-title','modal-submit','modal-form','grid'];
+  const nodes=Object.fromEntries(ids.map(id=>[id,new Node()]));
   const document={getElementById:id=>nodes[id],createElement:tag=>new Node(tag),createTextNode:value=>{const n=new Node('#text');n.textContent=value;return n;}};
   let itemRequests=0,releaseWrite;const requests=[];
   const writeGate=holdWrite?new Promise(resolve=>{releaseWrite=resolve;}):null;
@@ -39,6 +39,17 @@ async function ui({pathname='/wishlist',mutationStatus=204,failReload=false,rese
   const click=async label=>{const target=Object.values(nodes).flatMap(n=>descendants(n)).find(n=>n.tagName==='button'&&n.textContent===label);assert.ok(target,`button ${label} exists`);await target.emit('click');};
   return {nodes,click,requests,recover:()=>{failReload=false;failInitial=false;},releaseWrite,submit:()=>nodes['modal-form'].emit('submit')};
 }
+
+test('page contains only wishes, with no search, filters, sharing or decorative copy',async()=>{
+  const html=readFileSync(new URL('./wishlist.html',import.meta.url),'utf8');
+  const css=readFileSync(new URL('./wishlist.css',import.meta.url),'utf8');
+  assert.match(css,/\.sr-only\{/);
+  assert.doesNotMatch(html,/<header|<footer|<h1|id="(?:search|category|sort|priority|received|reset|share|count|price-note|privacy-note|intro|eyebrow)"|little wishes|big smiles|Thoughtfulness|Made of little wishes/);
+  const {nodes}=await ui({items:[{id:'one',title:'Tea',reservation:'available'},{id:'two',title:'Book',reservation:'reserved'},{id:'three',title:'Received',fulfilled:true}]});
+  assert.equal(nodes.grid.children.length,2);
+  assert.match(text(nodes.grid),/Tea.*Book/);
+  assert.doesNotMatch(text(nodes.grid),/Price not listed/);
+});
 
 test('wishlist is public on every path without browser creation, owner UI or session requests',async()=>{
   const html=readFileSync(new URL('./wishlist.html',import.meta.url),'utf8');
@@ -121,45 +132,25 @@ test('pending reservations prevent duplicate submission and all dialog closing',
   for(const id of ['modal-submit','modal-close','modal-cancel'])assert.equal(nodes[id].disabled,false);
 });
 
-test('public search, category, priority, received and reset controls still work',async()=>{
-  const items=[{id:'one',title:'Tea',description:'Warm cup',category:'Home',reservation:'mine',priority:true},{id:'two',title:'Book',category:'Reading',reservation:'reserved'},{id:'three',title:'Gifted',fulfilled:true,category:'Home'}];
+test('plain list preserves API order and keeps reservation controls',async()=>{
+  const items=[{id:'one',title:'Tea',reservation:'mine'},{id:'two',title:'Book',reservation:'reserved'},{id:'three',title:'Gifted',fulfilled:true}];
   const {nodes}=await ui({items});
   assert.equal(nodes.grid.children.length,2);
-  assert.match(text(nodes.grid),/Cancel reservation/);
-  assert.match(text(nodes.grid),/Already reserved/);
-  nodes.search.value='warm';await nodes.search.emit('input');assert.equal(nodes.grid.children.length,1);
-  nodes.search.value='missing';await nodes.search.emit('input');assert.match(text(nodes.state),/No wishes found/);
-  nodes.reset.onclick();assert.equal(nodes.grid.children.length,2);
-  nodes.category.value='Reading';await nodes.category.emit('change');assert.match(text(nodes.grid),/Book/);assert.equal(nodes.grid.children.length,1);
-  nodes.reset.onclick();nodes.priority.checked=true;await nodes.priority.emit('change');assert.equal(nodes.grid.children.length,1);
-  nodes.reset.onclick();nodes.received.checked=true;await nodes.received.emit('change');assert.match(text(nodes.grid),/Gifted/);
-  assert.equal(descendants(nodes.grid).filter(n=>n.tagName==='button').length,0);
-  nodes.sort.value='price-desc';await nodes.sort.emit('change');assert.equal(nodes['price-note'].hidden,false);
+  assert.match(text(nodes.grid),/Tea.*Cancel reservation.*Book.*Already reserved/);
+  assert.doesNotMatch(text(nodes.grid),/Gifted/);
 });
 
 test('empty and offline initial loads offer useful public states and GET-only recovery',async()=>{
   const empty=await ui({items:[]});
-  assert.match(text(empty.nodes.state),/Good things are on their way/);
+  assert.match(text(empty.nodes.state),/No wishes yet/);
+  assert.equal(empty.nodes.state.className,'sr-only');
   assert.equal(descendants(empty.nodes.state).filter(n=>n.tagName==='button').length,0);
-  empty.nodes.received.checked=true;await empty.nodes.received.emit('change');
-  assert.match(text(empty.nodes.state),/No wishes received yet/);
   const {nodes,requests,recover,click}=await ui({failInitial:true});
   assert.match(text(nodes.state),/couldn’t load.*Network offline/);
   assert.equal(nodes.grid['aria-busy'],'false');
   recover();await click('Try again');
   assert.equal(nodes.state.hidden,true);assert.equal(nodes.grid.children.length,1);
   assert.deepEqual(requests.map(r=>r.method),['GET','GET']);
-});
-
-test('share fallback uses a read-only public URL dialog, even on a nested path',async()=>{
-  const {nodes,submit,requests}=await ui({pathname:'/wishlist/manage'});
-  await nodes.share.onclick();
-  assert.equal(nodes.modal.open,true);
-  const input=descendants(nodes['modal-body']).find(n=>n.tagName==='input');
-  assert.equal(input.readOnly,true);assert.equal(input.value,'https://example.test/wishlist');
-  assert.equal(input.selected,true);
-  await submit();assert.equal(nodes.modal.open,false);
-  assert.deepEqual(requests,[{path:'/wishlist/api/items',method:'GET'}]);
 });
 
 test('remote shop links remain isolated and item content is rendered as text',async()=>{
